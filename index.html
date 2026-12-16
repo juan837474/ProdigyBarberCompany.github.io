@@ -81,6 +81,7 @@ textarea{min-height:80px}input:focus,select:focus,textarea:focus{border-color:va
 .pos{color:var(--ok)}.neg{color:var(--red)}
 .dlg.wide{max-width:640px}.sk{display:flex;gap:6px;flex-wrap:wrap}.sk span{font-size:.75rem;font-weight:600;border:1px solid var(--line);border-radius:99px;padding:2px 10px;background:#fff}
 .cuts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.cuts figure{margin:0}.cuts img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block;background:#e8ebf1}.cuts figcaption{font-size:.8rem;color:var(--mut);margin-top:4px;display:grid;gap:4px}
+.bell{position:relative}.bdg{position:absolute;top:-2px;right:-2px;background:var(--red);color:#fff;border-radius:99px;font-size:.7rem;font-weight:700;min-width:18px;padding:0 5px;line-height:18px;text-align:center}
 </style></head><body>
 <div id="app"></div><div id="modal"></div><div id="toasts" aria-live="polite"></div>
 <script type="module">
@@ -156,8 +157,8 @@ const days=()=>Array.from({length:S.config.horizon},(_,i)=>addD(today(),i));
 
 /* ---------- vistas ---------- */
 function header(){
-  const u=S.user,right=S.owner?`<button class="lnk" data-a="go" data-v="panel">Panel</button><button class="btn ghost sm" data-a="out">Salir</button>`
-    :S.staff?`<button class="lnk" data-a="go" data-v="mypanel">Mi panel</button><button class="btn ghost sm" data-a="out">Salir</button>`
+  const u=S.user,right=S.owner?`${bellBtn()}<button class="lnk" data-a="go" data-v="panel">Panel</button><button class="btn ghost sm" data-a="out">Salir</button>`
+    :S.staff?`${bellBtn()}<button class="lnk" data-a="go" data-v="mypanel">Mi panel</button><button class="btn ghost sm" data-a="out">Salir</button>`
     :u?`<button class="lnk" data-a="go" data-v="book">Reservar</button><button class="lnk" data-a="go" data-v="mine">Mis citas</button>${av(S.client?.name,S.client?.photo)}<button class="btn ghost sm" data-a="out">Salir</button>`
     :`<button class="btn sm" data-a="go" data-v="login">Ingresar</button>`;
   return `<header class="top"><div class="in bar"><button class="lnk" style="padding:0" data-a="go" data-v="home" aria-label="Inicio"><img class="logo-h" src="logo-h.png" alt="Prodigy Barber Company"></button>
@@ -262,6 +263,17 @@ function pConta(){
   <div class="panel"><h3 style="margin-bottom:12px">Agregar ingreso o gasto</h3><form class="form" data-f="led"><div class="two"><div class="field"><label for="lt">Tipo</label><select id="lt" name="type"><option value="expense">Gasto</option><option value="income">Ingreso extra</option></select></div><div class="field"><label for="lc">Categoría</label><select id="lc" name="cat">${CATS.map(c=>`<option>${c}</option>`).join('')}</select></div></div><div class="two"><div class="field"><label for="la">Valor (COP)</label><input id="la" name="amount" type="number" min="1" step="500" required></div><div class="field"><label for="ld">Fecha</label><input id="ld" name="date" type="date" required value="${today()}"></div></div><div class="field"><label for="lx">Descripción</label><input id="lx" name="desc" type="text" maxlength="100"></div><div><button class="btn" type="submit">Guardar</button></div></form></div>
   <h3 style="margin:10px 0 6px">Detalle</h3>${rows.map(r=>{const d=parse(r.date);return `<div class="item"><div class="grow"><b>${r.k}</b> <span class="mut sm">· ${D[d.getDay()]} ${d.getDate()} · ${esc(r.txt)}</span></div><b class="${r.amt>=0?'pos':'neg'}">${r.amt<0?'−':''}${money(Math.abs(r.amt))}</b>${r.id?`<button class="btn danger sm" data-a="delled" data-id="${r.id}">Borrar</button>`:''}</div>`}).join('')||'<div class="empty">Sin movimientos este mes.</div>'}`;
 }
+const lastSeen=()=>{try{return Number(localStorage.getItem('pb_seen_'+S.user.uid))||0}catch{return 0}};
+const evs=()=>{const a=[],lim=Date.now()-12096e5;S.bookings.forEach(b=>{if(b.createdAt>lim)a.push({t:b.createdAt,k:'new',b});if(b.cancelledAt>lim)a.push({t:b.cancelledAt,k:'cx',b})});return a.sort((x,y)=>y.t-x.t)};
+const unread=()=>{if(!(S.owner||S.staff))return 0;const l=lastSeen();return evs().filter(e=>e.t>l).length};
+const bellBtn=()=>{const n=unread();return `<button class="lnk bell" data-a="bell" aria-label="Notificaciones">🔔${n?`<span class="bdg">${n}</span>`:''}</button>`};
+const alertChanges=s=>s.docChanges().forEach(c=>{if(c.doc.metadata.hasPendingWrites)return;const d=c.doc.data();if(c.type==='added'&&d.status==='active')toast('Nueva cita: '+d.clientName+' · '+f12(d.m));if(c.type==='modified'&&d.status==='cancelled')toast('Cita cancelada: '+d.clientName,true)});
+function dBell(){
+  const l=lastSeen(),list=evs().slice(0,40);
+  openDlg(`<h3 style="margin-bottom:12px">Notificaciones</h3><div style="max-height:60vh;overflow:auto">${list.length?list.map(e=>{const b=e.b,cx=e.k==='cx';return `<div class="item" style="${e.t>l?'background:#fff7e6;margin:0 -8px;padding-inline:8px':''}"><div class="grow"><b class="${cx?'neg':'pos'}">${cx?'Cita cancelada':'Nueva cita'}</b> <span class="mut sm">· ${ftime(e.t)}</span><br><span class="sm">${esc(b.clientName)} · ${esc(b.serviceName)} · con ${esc(b.barberName)}<br>${esc(cap(fdate(b.date)))}, ${f12(b.m)}${cx&&b.cancelledBy?' · la canceló '+esc(b.cancelledBy):''}</span></div></div>`}).join(''):'<div class="empty">Aún no hay avisos.</div>'}</div><div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn" data-a="dx">Cerrar</button></div>`,1);
+  try{localStorage.setItem('pb_seen_'+S.user.uid,String(Date.now()))}catch{}
+  render(true);
+}
 const vStaff=()=>vPanel(),parseSk=x=>String(x||'').split(',').map(a=>a.trim().slice(0,24)).filter(Boolean).slice(0,12),sk=a=>a&&a.length?`<div class="sk">${a.map(x=>`<span>${esc(x)}</span>`).join('')}</div>`:'';
 function pPerfil(){
   const b=S.staff&&barber(S.staff.barberId);if(!b)return '<div class="empty">Tu perfil aún no está disponible. Avisa al dueño.</div>';
@@ -316,12 +328,12 @@ onAuthStateChanged(auth,async u=>{
   P.tab=S.staff?'perfil':'agenda';
   const lst=(q,fn)=>unsubs.push(onSnapshot(q,fn,e=>console.warn(e)));
   if(S.owner){
-    let first=true;lst(query(collection(db,'bookings'),where('date','>=',addD(today(),-7))),s=>{S.bookings=s.docs.map(d=>({id:d.id,...d.data()}));if(!first)s.docChanges().forEach(c=>{if(c.type==='added'&&c.doc.data().status==='active')toast('Nueva cita: '+c.doc.data().clientName)});first=false;sched()});
+    let first=true;lst(query(collection(db,'bookings'),where('date','>=',addD(today(),-7))),s=>{S.bookings=s.docs.map(d=>({id:d.id,...d.data()}));if(!first)alertChanges(s);first=false;sched()});
     lst(query(collection(db,'movements'),orderBy('at','desc'),limit(200)),s=>{S.moves=s.docs.map(d=>({id:d.id,...d.data()}));sched()});
     lst(collection(db,'staff'),s=>{S.staffList=s.docs.map(d=>({id:d.id,...d.data()}));sched()});
   }else if(S.staff){
     lst(query(collection(db,'movements'),where('byUid','==',u.uid)),s=>{S.moves=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>b.at-a.at);sched()});
-    lst(query(collection(db,'bookings'),where('barberId','==',S.staff.barberId)),s=>{S.bookings=s.docs.map(d=>({id:d.id,...d.data()}));sched()});
+    let f2=true;lst(query(collection(db,'bookings'),where('barberId','==',S.staff.barberId)),s=>{S.bookings=s.docs.map(d=>({id:d.id,...d.data()}));if(!f2)alertChanges(s);f2=false;sched()});
     loadMyCuts();
   }else if(u){
     lst(query(collection(db,'bookings'),where('clientId','==',u.uid)),s=>{S.bookings=s.docs.map(d=>({id:d.id,...d.data()}));sched()});
@@ -338,7 +350,7 @@ const v0=Object.keys(HASH).find(k=>'#'+HASH[k]===location.hash);if(v0)view=v0;re
 /* ---------- acciones ---------- */
 async function cancel(id){
   const b=S.bookings.find(x=>x.id===id);if(!b||!(await ask(`¿Cancelar la cita del ${fdate(b.date)} a las ${f12(b.m)}?`,'Sí, cancelar')))return;
-  await guard(()=>runTransaction(db,async tx=>{const ref=doc(db,'busy',b.barberId+'_'+b.date),sn=await tx.get(ref);if(sn.exists())tx.set(ref,{...sn.data(),items:sn.data().items.filter(i=>i.id!==id)});tx.update(doc(db,'bookings',id),{status:'cancelled',cancelledAt:Date.now()})}),'Cita cancelada');
+  await guard(()=>runTransaction(db,async tx=>{const ref=doc(db,'busy',b.barberId+'_'+b.date),sn=await tx.get(ref);if(sn.exists())tx.set(ref,{...sn.data(),items:sn.data().items.filter(i=>i.id!==id)});tx.update(doc(db,'bookings',id),{status:'cancelled',cancelledAt:Date.now(),cancelledBy:S.owner?'el dueño':S.staff?'el barbero':'el cliente'})}),'Cita cancelada');
 }
 async function confirmBooking(f){
   const b=barber(B.barber),sv=service(B.service),c=S.client;if(!b||!sv||!c)return;
@@ -387,7 +399,7 @@ const forms={
   async block(f){const k=new FormData(f).get('d');if(k&&!S.config.blocked.includes(k))await guard(()=>setDoc(doc(db,'config','shop'),{...S.config,blocked:[...S.config.blocked,k]}),'Día cerrado')}
 };
 const acts={
-  go:t=>go(t.dataset.v),prof:t=>showProf(t.dataset.id),
+  go:t=>go(t.dataset.v),bell:()=>dBell(),prof:t=>showProf(t.dataset.id),
   async delcut(t){if(await ask('¿Borrar esta foto de tus cortes?','Borrar'))guard(()=>deleteDoc(doc(db,'cuts',t.dataset.id)),'Foto borrada').then(()=>loadMyCuts())},dx:closeDlg,stab:t=>{P.stab=t.dataset.k;render(true)},ep:t=>{P.ep=t.dataset.id||null;delete draft.p;render(true)},
   sellp:t=>{const p=prod(t.dataset.id);p&&dSell(p)},stockp:t=>{const p=prod(t.dataset.id);p&&dStock(p)},
   async delp(t){const p=prod(t.dataset.id);if(p&&await ask(`¿Eliminar “${p.name}”? El historial de movimientos se conserva.`,'Eliminar'))guard(()=>deleteDoc(doc(db,'products',p.id)),'Producto eliminado')},
