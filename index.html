@@ -365,13 +365,18 @@ async function loadAcc(){
 }
 
 /* ---------- render ---------- */
+let lastV='';
 function render(force){
   const a=document.activeElement;
   if(!force&&(dirty||(picking&&Date.now()-picking<60000)||(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&$('#app').contains(a)&&!['checkbox','file'].includes(a.type))))return;
   dirty=false;
   let v=view;if((v==='book'||v==='mine')&&!isC())v=S.ready?'home':v;if(v==='panel'&&!S.owner)v='owner';if(v==='pick'&&!S.owner)v='owner';if(v==='mypanel'&&!S.staff&&!(S.owner&&S.as))v=S.owner?'panel':'owner';
   const main={home:vHome,login:vLogin,owner:vOwner,book:vBook,mine:vMine,panel:vPanel,mypanel:vStaff,pick:vPick}[v]||vHome;
+  /* Conserva lo escrito en los formularios al redibujar (el selector de "¿Cómo pagó?" quita el foco y antes borraba todo). */
+  const keep={};if(v===lastV)$('#app').querySelectorAll('form [id]').forEach(el=>{if(!/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)||el.type==='file')return;keep[el.id]=/^(checkbox|radio)$/.test(el.type)?el.checked:el.value});
   $('#app').innerHTML=header()+((v==='book'||v==='mine')&&!S.user?'':main());
+  lastV=v;
+  Object.keys(keep).forEach(id=>{const el=document.getElementById(id);if(!el||!el.closest('#app form'))return;if(/^(checkbox|radio)$/.test(el.type))el.checked=keep[id];else el.value=keep[id]});
 }
 let rq=0;const sched=()=>{cancelAnimationFrame(rq);rq=requestAnimationFrame(()=>render(false))};
 document.addEventListener('input',e=>{if(e.target.closest('#app form'))dirty=true;if(e.target.id==='mc')draft.cap=e.target.value});
@@ -439,7 +444,7 @@ const forms={
     const em='c'+phone+'@clientes.'+DOM,pw='pb-'+nrm(name)+'-'+phone;pend={name,phone};
     try{await signInWithEmailAndPassword(auth,em,pw)}catch(e1){try{const c=await createUserWithEmailAndPassword(auth,em,pw);await updateProfile(c.user,{displayName:name})}catch(e2){pend=null;console.warn(e2);toast(e2.code==='auth/email-already-in-use'?'Ese celular ya está registrado con otro nombre. Escríbelo igual que la primera vez o entra con Google.':'No se pudo ingresar. Revisa tu conexión e intenta de nuevo.',true)}}},
   async walk(f){const d=new FormData(f),b=barber(isS()?myB():d.get('bar')),what=String(d.get('what')||'').trim(),price=Math.round(Number(d.get('price'))),n=new Date();
-    if(!b||!what||!(price>0)||!d.get('date'))return toast('Escribe qué hiciste, el valor y la fecha.',true);
+    if(!b)return toast('Elige el barbero.',true);if(!what)return toast('Escribe qué hiciste.',true);if(!(price>0))return toast('Escribe el valor del corte.',true);if(!d.get('date'))return toast('Elige la fecha.',true);
     if(await guard(()=>setDoc(doc(db,'bookings',uid()),{barberId:b.id,barberName:b.name||'',serviceName:what,price,mins:30,date:String(d.get('date')),m:n.getHours()*60+n.getMinutes(),clientId:S.user.uid,clientName:'Cliente sin cita',clientPhone:'',status:'done',walkIn:true,payMethod:String(d.get('pay')||'efectivo'),doneAt:Date.now(),createdAt:Date.now()}),'Corte agregado')){f.reset();S.acc.month='';loadAcc()}},
   async qcfg(f){const d=new FormData(f),a=Math.round(+d.get('a')),b=Math.round(+d.get('b'));if(!(a>=1&&b<=28&&a<=b))return toast('Revisa los días: el inicio no puede ser mayor que el final (máximo 28).',true);if(await guard(()=>setDoc(doc(db,'config','quincena'),{a,b}),'Quincena guardada')){S.qc={a,b};S.acc.month='';loadAcc()}},
   async fin(f){if(await guard(()=>updateDoc(doc(db,'bookings',f.dataset.id),{status:'done',payMethod:String(new FormData(f).get('pay')),doneAt:Date.now()}),'Corte registrado'))closeDlg()},
